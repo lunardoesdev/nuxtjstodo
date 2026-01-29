@@ -2,6 +2,16 @@
 
 A colorful Nuxt 3 todo app styled with Tailwind and powered by Bun.
 
+## Portfolio Note
+
+This project is a **single-user demo** built for portfolio purposes. Todos are stored in a local SQLite database on the server and **all users share the same list**. It is intentionally simple:
+
+- No authentication or per-user data separation
+- No real-time sync; updates are reflected after each API call or refresh
+- "Last write wins" when multiple users change the same item
+
+If you want multi-user support, add auth and scope todos by user ID.
+
 ## Requirements
 
 - Bun (latest)
