@@ -2,6 +2,8 @@
 
 A colorful Nuxt 3 todo app styled with Tailwind and powered by Bun.
 
+![Screenshot](./screenshot.png)
+
 ## Portfolio Note
 
 This project is a **single-user demo** built for portfolio purposes. Todos are stored in a local SQLite database on the server and **all users share the same list**. It is intentionally simple:
