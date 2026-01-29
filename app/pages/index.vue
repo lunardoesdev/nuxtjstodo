@@ -50,14 +50,7 @@
 
           <div class="mt-6 space-y-3">
             <p
-              v-if="loading"
-              class="rounded-2xl border border-dashed border-brand-sky/50 bg-brand-sky/10 px-4 py-6 text-center text-sm text-slate-600"
-            >
-              Loading your todos...
-            </p>
-
-            <p
-              v-else-if="errorMessage"
+              v-if="errorMessage"
               class="rounded-2xl border border-dashed border-brand-coral/50 bg-brand-coral/10 px-4 py-6 text-center text-sm text-slate-700"
             >
               {{ errorMessage }}
@@ -148,13 +141,22 @@ const newTodo = ref('')
 const errorMessage = ref<string | null>(null)
 const saving = ref(false)
 
-const { data, pending, error } = await useFetch<TodoItem[]>('/api/todos', {
+const { data, error } = await useFetch<TodoItem[]>('/api/todos', {
   default: () => []
 })
 
 const addTodo = async () => {
   const text = newTodo.value.trim()
   if (!text) return
+  const tempId = `temp-${Date.now()}-${Math.random().toString(16).slice(2)}`
+  const tempTodo: TodoItem = {
+    id: tempId,
+    text,
+    done: false,
+    createdAt: new Date().toISOString()
+  }
+  todos.value.unshift(tempTodo)
+  newTodo.value = ''
   saving.value = true
   errorMessage.value = null
   try {
@@ -162,9 +164,14 @@ const addTodo = async () => {
       method: 'POST',
       body: { text }
     })
-    todos.value.unshift(created)
-    newTodo.value = ''
+    const index = todos.value.findIndex((todo) => todo.id === tempId)
+    if (index !== -1) {
+      todos.value[index] = created
+    } else {
+      todos.value.unshift(created)
+    }
   } catch {
+    todos.value = todos.value.filter((todo) => todo.id !== tempId)
     errorMessage.value = 'Failed to add todo. Please try again.'
   } finally {
     saving.value = false
@@ -174,16 +181,19 @@ const addTodo = async () => {
 const toggleTodo = async (id: string) => {
   const target = todos.value.find((todo) => todo.id === id)
   if (!target) return
+  const previous = target.done
+  target.done = !target.done
   saving.value = true
   errorMessage.value = null
   try {
     const updated = await $fetch<TodoItem>(`/api/todos/${id}`, {
       method: 'PATCH',
-      body: { done: !target.done }
+      body: { done: target.done }
     })
     const index = todos.value.findIndex((todo) => todo.id === id)
     if (index !== -1) todos.value[index] = updated
   } catch {
+    target.done = previous
     errorMessage.value = 'Failed to update todo.'
   } finally {
     saving.value = false
@@ -191,12 +201,17 @@ const toggleTodo = async (id: string) => {
 }
 
 const removeTodo = async (id: string) => {
+  const index = todos.value.findIndex((todo) => todo.id === id)
+  if (index === -1) return
+  const [removed] = todos.value.splice(index, 1)
   saving.value = true
   errorMessage.value = null
   try {
     await $fetch(`/api/todos/${id}`, { method: 'DELETE' })
-    todos.value = todos.value.filter((todo) => todo.id !== id)
   } catch {
+    if (removed) {
+      todos.value.splice(index, 0, removed)
+    }
     errorMessage.value = 'Failed to delete todo.'
   } finally {
     saving.value = false
@@ -226,5 +241,4 @@ watch(error, (value) => {
   }
 })
 
-const loading = computed(() => pending.value || saving.value)
 </script>
