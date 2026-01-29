@@ -50,7 +50,21 @@
 
           <div class="mt-6 space-y-3">
             <p
-              v-if="!todos.length"
+              v-if="loading"
+              class="rounded-2xl border border-dashed border-brand-sky/50 bg-brand-sky/10 px-4 py-6 text-center text-sm text-slate-600"
+            >
+              Loading your todos...
+            </p>
+
+            <p
+              v-else-if="errorMessage"
+              class="rounded-2xl border border-dashed border-brand-coral/50 bg-brand-coral/10 px-4 py-6 text-center text-sm text-slate-700"
+            >
+              {{ errorMessage }}
+            </p>
+
+            <p
+              v-else-if="!todos.length"
               class="rounded-2xl border border-dashed border-brand-sky/50 bg-brand-sky/10 px-4 py-6 text-center text-sm text-slate-600"
             >
               No todos yet. Start with something small and sparkly ✨
@@ -120,7 +134,7 @@
 </template>
 
 <script setup lang="ts">
-import { onMounted, ref, computed, watch } from 'vue'
+import { ref, computed, watch } from 'vue'
 
 type TodoItem = {
   id: string
@@ -131,30 +145,62 @@ type TodoItem = {
 
 const todos = ref<TodoItem[]>([])
 const newTodo = ref('')
-const storageKey = 'nuxtjstodo.items'
+const errorMessage = ref<string | null>(null)
+const saving = ref(false)
 
-const addTodo = () => {
+const { data, pending, error } = await useFetch<TodoItem[]>('/api/todos', {
+  default: () => []
+})
+
+const addTodo = async () => {
   const text = newTodo.value.trim()
   if (!text) return
-  const id = typeof crypto !== 'undefined' && 'randomUUID' in crypto
-    ? crypto.randomUUID()
-    : `${Date.now()}-${Math.random().toString(16).slice(2)}`
-  todos.value.unshift({
-    id,
-    text,
-    done: false,
-    createdAt: new Date().toISOString()
-  })
-  newTodo.value = ''
+  saving.value = true
+  errorMessage.value = null
+  try {
+    const created = await $fetch<TodoItem>('/api/todos', {
+      method: 'POST',
+      body: { text }
+    })
+    todos.value.unshift(created)
+    newTodo.value = ''
+  } catch {
+    errorMessage.value = 'Failed to add todo. Please try again.'
+  } finally {
+    saving.value = false
+  }
 }
 
-const toggleTodo = (id: string) => {
+const toggleTodo = async (id: string) => {
   const target = todos.value.find((todo) => todo.id === id)
-  if (target) target.done = !target.done
+  if (!target) return
+  saving.value = true
+  errorMessage.value = null
+  try {
+    const updated = await $fetch<TodoItem>(`/api/todos/${id}`, {
+      method: 'PATCH',
+      body: { done: !target.done }
+    })
+    const index = todos.value.findIndex((todo) => todo.id === id)
+    if (index !== -1) todos.value[index] = updated
+  } catch {
+    errorMessage.value = 'Failed to update todo.'
+  } finally {
+    saving.value = false
+  }
 }
 
-const removeTodo = (id: string) => {
-  todos.value = todos.value.filter((todo) => todo.id !== id)
+const removeTodo = async (id: string) => {
+  saving.value = true
+  errorMessage.value = null
+  try {
+    await $fetch(`/api/todos/${id}`, { method: 'DELETE' })
+    todos.value = todos.value.filter((todo) => todo.id !== id)
+  } catch {
+    errorMessage.value = 'Failed to delete todo.'
+  } finally {
+    saving.value = false
+  }
 }
 
 const activeCount = computed(() => todos.value.filter((todo) => !todo.done).length)
@@ -165,22 +211,20 @@ const formatDate = (iso: string) => {
   return date.toLocaleDateString(undefined, { month: 'short', day: 'numeric' })
 }
 
-onMounted(() => {
-  const saved = localStorage.getItem(storageKey)
-  if (saved) {
-    try {
-      const parsed = JSON.parse(saved) as TodoItem[]
-      if (Array.isArray(parsed)) todos.value = parsed
-    } catch {
-      todos.value = []
-    }
+watch(
+  data,
+  (value) => {
+    todos.value = value ?? []
+    if (value) errorMessage.value = null
+  },
+  { immediate: true }
+)
+
+watch(error, (value) => {
+  if (value) {
+    errorMessage.value = 'Unable to load todos from the server.'
   }
-  watch(
-    todos,
-    (value) => {
-      localStorage.setItem(storageKey, JSON.stringify(value))
-    },
-    { deep: true }
-  )
 })
+
+const loading = computed(() => pending.value || saving.value)
 </script>
